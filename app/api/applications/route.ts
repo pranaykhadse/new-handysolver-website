@@ -9,6 +9,41 @@ const MAX = 2000;
 const str = (v: unknown): string =>
   typeof v === "string" ? v.trim().slice(0, MAX) : "";
 
+// Second copy: send the application to HandyHyr (the `ingest-application` edge function), where it is
+// stored as an aspirant for the configured workspace. Entirely optional and best-effort — when the
+// two env vars below are not set it does nothing, and any failure is only logged.
+//   HANDYHYR_INGEST_URL     e.g. https://<handyhyr-project>.supabase.co/functions/v1/ingest-application
+//   HANDYHYR_INGEST_SECRET  same value as APPLICATION_INGEST_SECRET on the HandyHyr function
+//   HANDYHYR_TENANT_SUBDOMAIN (optional) which HandyHyr workspace receives the applications. When it is
+//                           not set, HandyHyr uses its own default workspace.
+async function forwardToHandyHyr(
+  supabase: ReturnType<typeof getServerSupabase>,
+  row: Record<string, unknown>,
+  extra: { label: string; value: string }[]
+) {
+  const url = process.env.HANDYHYR_INGEST_URL;
+  const secret = process.env.HANDYHYR_INGEST_SECRET;
+  if (!url || !secret) return;
+  try {
+    // The CV sits in this project's private bucket, so give HandyHyr a short-lived link to copy it.
+    let cvUrl = "";
+    if (row.cv_path) {
+      const { data } = await supabase.storage.from("application-cvs").createSignedUrl(String(row.cv_path), 600);
+      cvUrl = data?.signedUrl ?? "";
+    }
+    const { cv_path: _cvPath, ...rest } = row;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ingest-secret": secret },
+      body: JSON.stringify({ ...rest, cvUrl, extra, source: "handysolver.com", tenantSubdomain: process.env.HANDYHYR_TENANT_SUBDOMAIN ?? "" }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) console.error("HandyHyr ingest failed:", res.status, await res.text().catch(() => ""));
+  } catch (e) {
+    console.error("HandyHyr ingest failed:", e instanceof Error ? e.message : String(e));
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
@@ -44,6 +79,8 @@ export async function POST(request: Request) {
     let { error } = await supabase.from("job_applications").insert(extra.length ? { ...row, extra } : row);
     // The `extra` column is added by the form-builder setup SQL; if it isn't there yet, still save the core row.
     if (error && extra.length) ({ error } = await supabase.from("job_applications").insert(row));
+    // Independent of the copy above: a HandyHyr outage must not lose the Supabase copy, and vice versa.
+    await forwardToHandyHyr(supabase, row, extra);
     if (error) throw error;
     return Response.json({ ok: true });
   } catch (e) {
