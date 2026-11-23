@@ -3,7 +3,8 @@
 // Widths must be in Next's allowed list: its default imageSizes and deviceSizes.
 const WIDTHS = [128, 256, 384, 640, 828, 1080, 1920];
 const OPTIMISABLE = /\.(jpe?g|png|webp)(\?.*)?$/i;
-const live = process.env.NODE_ENV === 'production';
+// The static build for plain web hosting has no image resizer, so it uses the original files.
+const live = process.env.NODE_ENV === 'production' && process.env.NEXT_PUBLIC_STATIC_EXPORT !== '1';
 
 function at(src: string, width: number, quality = 75): string {
   return `/_next/image?url=${encodeURIComponent(src)}&w=${width}&q=${quality}`;

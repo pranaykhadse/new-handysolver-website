@@ -40,3 +40,8 @@ next-env.d.ts
 /.sites-runtime/
 /outputs/
 /work/
+
+# Static hosting build
+/static-site
+/.static-staging
+/hostinger/api/config.php
