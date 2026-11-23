@@ -17,6 +17,22 @@ if ($name === '') fail('Please tell us your name.', 400);
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Please enter a valid email address so we can reply.', 400);
 if ($message === '') fail('Please add a short message.', 400);
 if (!in_array($topic, $topics, true)) fail('Please pick what you would like to talk about.', 400);
+// Basic spam checks: a form filled in under 3 seconds is a bot, and enquiries stuffed with links are junk.
+if (isset($data['elapsed']) && is_numeric($data['elapsed']) && $data['elapsed'] < 3000) fail('That was sent too quickly. Please try again.', 400);
+if (preg_match_all('~https?://|www\.~i', $message . ' ' . $company . ' ' . $name) > 2) fail('Please remove the links from your message, or use WhatsApp.', 400);
+
+// Cloudflare Turnstile: checked only once the secret key is in config.php, so the form keeps working until then.
+$tsSecret = cfg('turnstile_secret');
+if ($tsSecret !== '') {
+  $token = is_string($data['cfToken'] ?? null) ? $data['cfToken'] : '';
+  if ($token === '') fail('Please complete the security check and try again.', 400);
+  $ch = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+  curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10,
+    CURLOPT_POSTFIELDS => http_build_query(['secret' => $tsSecret, 'response' => $token, 'remoteip' => $_SERVER['REMOTE_ADDR'] ?? ''])]);
+  $res = json_decode((string)curl_exec($ch), true);
+  curl_close($ch);
+  if (empty($res['success'])) fail('The security check did not pass. Please reload the page and try again.', 400);
+}
 if (too_many('contact', 5)) fail('You have sent a few messages already. Please try again later or use WhatsApp.', 429);
 
 $from = cfg('mail_from', 'website@handysolver.com');

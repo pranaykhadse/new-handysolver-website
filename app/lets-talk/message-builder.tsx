@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Copy, Check, Send } from 'lucide-react';
 import { CONTACT_EMAIL } from '@/lib/contact';
 
@@ -25,7 +25,30 @@ import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 const topics = ['Connect our systems', 'Build something custom', 'Automate the busywork', 'Still figuring it out'];
+// Cloudflare Turnstile (spam check). Only active when a site key is set at build time (the static Hostinger build).
+const TURNSTILE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '';
+type TurnstileApi = { render: (el: HTMLElement, opts: Record<string, unknown>) => string; reset: (id?: string) => void; remove: (id?: string) => void };
+function loadTurnstile(): Promise<TurnstileApi | null> {
+  const w = window as unknown as { turnstile?: TurnstileApi };
+  if (w.turnstile) return Promise.resolve(w.turnstile);
+  return new Promise(resolve => {
+    let s = document.querySelector<HTMLScriptElement>('script[data-turnstile]');
+    if (!s) {
+      s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true;
+      s.dataset.turnstile = '1';
+      document.head.appendChild(s);
+    }
+    s.addEventListener('load', () => resolve(w.turnstile ?? null));
+    s.addEventListener('error', () => resolve(null));
+  });
+}
 export default function MessageBuilder(){
+  const [token,setToken]=useState('');
+  const shownAt=useRef(Date.now());
+  const boxRef=useRef<HTMLDivElement>(null);
+  const widgetId=useRef<string>('');
   const [channel,setChannel]=useState('whatsapp');
   const [topic,setTopic]=useState(topics[0]);
   const [name,setName]=useState('');
@@ -35,6 +58,15 @@ export default function MessageBuilder(){
   const [trap,setTrap]=useState('');
   const [sending,setSending]=useState(false);
   const [status,setStatus]=useState('');
+  useEffect(()=>{
+    if(!TURNSTILE_KEY||channel!=='email'||!boxRef.current) return;
+    let cancelled=false;
+    loadTurnstile().then(api=>{
+      if(cancelled||!api||!boxRef.current) return;
+      widgetId.current=api.render(boxRef.current,{sitekey:TURNSTILE_KEY,callback:(t:string)=>setToken(t),'expired-callback':()=>setToken(''),'error-callback':()=>setToken('')});
+    });
+    return()=>{cancelled=true;setToken('');const w=window as unknown as{turnstile?:TurnstileApi};if(widgetId.current&&w.turnstile){try{w.turnstile.remove(widgetId.current);}catch{}widgetId.current='';}};
+  },[channel]);
   const body=()=>`Hi Handysolver,\n\nI’d like to talk about: ${topic}.\n\n${message.trim()}\n\n${name.trim()}${company.trim()?`\n${company.trim()}`:''}`;
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -43,15 +75,21 @@ export default function MessageBuilder(){
       setStatus('Continue in WhatsApp to review and send your message to +91 99718 15001. This page has not sent it.');
       return;
     }
+    if(TURNSTILE_KEY&&!token){
+      setStatus('Please wait for the security check above the Send button to finish, then try again.');
+      return;
+    }
     setSending(true);
     setStatus('');
     try{
-      const res=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,email,company,topic,message,website:trap})});
+      const res=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,email,company,topic,message,website:trap,cfToken:token,elapsed:Date.now()-shownAt.current})});
       const data=await res.json().catch(()=>({}));
       if(res.ok){
         setStatus(`Thank you, ${name.trim()}. Your message has been sent and we will reply to ${email.trim()}.`);
         setName('');setEmail('');setCompany('');setMessage('');
       }else{
+        const w=window as unknown as{turnstile?:TurnstileApi};
+        if(TURNSTILE_KEY&&widgetId.current&&w.turnstile){setToken('');try{w.turnstile.reset(widgetId.current);}catch{}}
         setStatus(data.error||`Something went wrong. Please try WhatsApp or write to ${CONTACT_EMAIL}.`);
       }
     }catch{
@@ -70,6 +108,7 @@ export default function MessageBuilder(){
     <div className="lt-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="website" tabIndex={-1} autoComplete="off" value={trap} onChange={e=>setTrap(e.target.value)}/></label></div>
     <label className="lt-message">The short version <span>*</span><Textarea value={message} onChange={e=>setMessage(e.target.value)} required maxLength={1800} rows={5} placeholder="What’s taking too much time? What would you love to make easier? A few lines are plenty."/></label>
     <div className="lt-message-meta"><span>No perfect brief needed.</span><span>{message.length}/1800</span></div>
+    {TURNSTILE_KEY&&channel==='email'&&<div ref={boxRef} className="lt-turnstile" style={{margin:'12px 0',minHeight:65}}/>}
     <div className="lt-form-actions"><Button className="lt-send" type="submit" disabled={sending}>{channel==='whatsapp'?<><WhatsAppIcon/>Continue on WhatsApp</>:(sending?'Sending…':'Send message')} <ArrowUpRight size={18}/></Button><Button type="button" variant="ghost" onClick={copy} disabled={!message.trim()}><Copy size={15}/>Copy message</Button></div>
     <p className="lt-form-note">{channel==='whatsapp'?<>Opens WhatsApp with your message for +91 99718 15001. You review and send it there.<br/>This page does not submit or store your details.</>:<>Sends your message to {CONTACT_EMAIL}.<br/>We use your name and email only to reply to you.</>}</p>
     <p className="lt-status" role="status">{status}</p>

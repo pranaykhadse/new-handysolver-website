@@ -16,10 +16,10 @@ const redirectRules = redirects.map(({ source, destination }) => {
 }).join('\n');
 
 const CSP = [
-  "default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'",
+  "default-src 'self'", "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com", "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:", "font-src 'self' data:", "media-src 'self' blob: https:",
   "connect-src 'self' https://*.supabase.co https://handysolver.myhandydash.com",
-  'frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://fast.wistia.net https://drive.google.com',
+  'frame-src https://challenges.cloudflare.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://fast.wistia.net https://drive.google.com',
   "object-src 'none'", "base-uri 'self'", "form-action 'self' https://handysolver.myhandydash.com",
   "frame-ancestors 'self'", 'upgrade-insecure-requests',
 ].join('; ');

@@ -31,7 +31,7 @@ for (const name of readdirSync(root)) {
 // 2. Only the public Supabase values go into the build. Secrets are never copied.
 const envText = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
 const publicEnv = envText.split(/\r?\n/).filter(l => l.startsWith('NEXT_PUBLIC_')).join('\n');
-writeFileSync(join(stage, '.env'), `${publicEnv}\nNEXT_PUBLIC_STATIC_EXPORT=1\nNEXT_PUBLIC_SITE_URL=https://handysolver.com\n`);
+writeFileSync(join(stage, '.env'), `${publicEnv}\nNEXT_PUBLIC_STATIC_EXPORT=1\nNEXT_PUBLIC_TURNSTILE_SITE_KEY=${process.env.TURNSTILE_SITE_KEY || '0x4AAAAAAGOo12FCeMYrqQnZ'}\nNEXT_PUBLIC_SITE_URL=https://handysolver.com\n`);
 
 // 3. Drop what needs a server: the admin panel and every API route except the read-only public ones
 //    (those are bundled into the browser shim and answered there).
