@@ -9,8 +9,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: 'Handysolver | Ideas into impact',
   description: DESCRIPTION,
-  // Square, transparent brand mark at the sizes Google asks for (multiples of
-  // 48px). New filenames also bust Google's long favicon cache.
+  // Square, fully opaque brand tile. Google puts transparent favicons on a white
+  // card, which is the white circle people see in search results. New filenames
+  // also bust Google's long favicon cache.
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
