@@ -9,6 +9,18 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: 'Handysolver | Ideas into impact',
   description: DESCRIPTION,
+  // Square, transparent brand mark at the sizes Google asks for (multiples of
+  // 48px). New filenames also bust Google's long favicon cache.
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icon-48.png', type: 'image/png', sizes: '48x48' },
+      { url: '/icon-96.png', type: 'image/png', sizes: '96x96' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: [{ url: '/apple-touch-icon.png', type: 'image/png', sizes: '180x180' }],
+  },
   openGraph: {
     type: 'website',
     siteName: 'Handysolver',
@@ -34,4 +46,4 @@ const ORG_JSON_LD = {
   address: { '@type': 'PostalAddress', addressLocality: 'Gurugram', addressCountry: 'IN' },
 };
 
-export default function RootLayout({children}:Readonly<{children:React.ReactNode}>){return <html lang="en"><body><link rel="icon" href="/hs-logo.png" />{children}<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ORG_JSON_LD) }} /></body></html>}
+export default function RootLayout({children}:Readonly<{children:React.ReactNode}>){return <html lang="en"><body>{children}<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ORG_JSON_LD) }} /></body></html>}
