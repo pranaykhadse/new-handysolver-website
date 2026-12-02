@@ -48,7 +48,7 @@ for (const name of ['sitemap.ts', 'robots.ts']) forceStatic(join(stage, 'app', n
 
 // 4. Static export config (headers and redirects move to .htaccess, images are served as stored).
 writeFileSync(join(stage, 'next.config.ts'), `import type { NextConfig } from 'next';
-const nextConfig: NextConfig = { output: 'export', trailingSlash: false, images: { unoptimized: true }, experimental: { inlineCss: true }, turbopack: { root: ${JSON.stringify(root)} } };
+const nextConfig: NextConfig = { output: 'export', trailingSlash: false, images: { unoptimized: true }, turbopack: { root: ${JSON.stringify(root)} } };
 export default nextConfig;
 `);
 
