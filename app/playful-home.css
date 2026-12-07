@@ -26,7 +26,8 @@
 @media(max-width:760px){.hp-header-shell{padding-top:10px}.hp-header{min-height:68px;display:flex;justify-content:space-between;padding:7px}.hp-header-logo{padding-right:12px}.hp-header .hp-desktop-nav,.hp-header-actions{display:none}.hp-menu-trigger{display:flex;align-items:center;gap:10px;border:1px solid #090909;padding:11px 13px;background:transparent;font-size:10px;text-transform:uppercase;letter-spacing:.08em}}
 
 /* Lovable Certified badge in the footer (replaces the old "Back to the top" link) */
-.hp-footer-bottom{align-items:center}
-.hp-footer-bottom>.hp-cert{margin-left:auto;display:inline-flex;line-height:0}
+.hp-footer-bottom{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.hp-footer-bottom>span:nth-child(2){text-align:center}
+.hp-footer-bottom>.hp-cert{justify-self:end;margin-left:0;display:inline-flex;line-height:0}
 .hp-cert img{display:block;height:40px;width:auto;margin-right:-8px}
-@media(max-width:760px){.hp-cert img{height:34px;margin-right:-7px}}
+@media(max-width:760px){.hp-footer-bottom{display:flex;align-items:center}.hp-footer-bottom>.hp-cert{margin-left:auto}.hp-cert img{height:34px;margin-right:-7px}}
