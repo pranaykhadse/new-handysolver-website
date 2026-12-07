@@ -89,7 +89,7 @@ export default function GalleryContent() {
         <div className="hp-footer-bottom">
           <span>© {new Date().getFullYear()} Handysolver</span>
           <span>Gurugram, India. Good ideas travel.</span>
-          <a href="#main">Back to the top ↑</a>
+          <span className="hp-cert"><img src="/lovable-certified.svg" alt="Lovable Certified" width="171" height="40" loading="lazy" decoding="async"/></span>
         </div>
       </footer>
     </div>

@@ -84,6 +84,6 @@ export default async function Home() {
 
       <section className="hp-contact" id="contact-band"><div className="hp-wrap"><p className="hp-overline">Over to you.</p><a className="hp-big-contact" href={contact}><span>What’s your<br/><em>“there must be<br/>a better way”?</em></span><span className="hp-contact-arrow"><MoveUpRight size={70} strokeWidth={1.2}/></span></a><div className="hp-contact-bottom"><p>Let’s find it. Together.</p></div></div></section>
     </main>
-    <footer className="hp-footer hp-wrap"><div className="hp-footer-top"><div><a href="/careers">Careers</a><a href="https://in.linkedin.com/company/handysolver">LinkedIn</a><a href={contact}>Contact</a></div></div><div className="hp-footer-bottom"><span>© {new Date().getFullYear()} Handysolver</span><span>Gurugram, India. Good ideas travel.</span><a href="#main">Back to the top ↑</a></div></footer>
+    <footer className="hp-footer hp-wrap"><div className="hp-footer-top"><div><a href="/careers">Careers</a><a href="https://in.linkedin.com/company/handysolver">LinkedIn</a><a href={contact}>Contact</a></div></div><div className="hp-footer-bottom"><span>© {new Date().getFullYear()} Handysolver</span><span>Gurugram, India. Good ideas travel.</span><span className="hp-cert"><img src="/lovable-certified.svg" alt="Lovable Certified" width="171" height="40" loading="lazy" decoding="async"/></span></div></footer>
   </div>;
 }
