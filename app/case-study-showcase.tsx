@@ -28,7 +28,8 @@ export default function CaseStudyShowcase({initial=[]}:{initial?:Omit<Study,'num
   const [opened,setOpened]=useState(false);
   const list=useRef<HTMLDivElement>(null);
   useEffect(()=>{
-    if(initial.length>0)return;
+    // On the static (Hostinger) build the page text is fixed at build time, so always refresh from Supabase.
+    if(initial.length>0&&process.env.NEXT_PUBLIC_STATIC_EXPORT!=='1')return;
     const controller=new AbortController();
     fetch('/api/case-studies',{signal:controller.signal}).then(async r=>{
       if(!r.ok)return;

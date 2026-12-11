@@ -26,7 +26,8 @@ export default function TeamWall({initial=[]}:{initial?:Member[]}){
   const [order,setOrder] = useState<Member[]>(initial);
   const [mix,setMix] = useState(0);
   useEffect(()=>{
-    if(initial.length>0)return;
+    // On the static (Hostinger) build the page text is fixed at build time, so always refresh from Supabase.
+    if(initial.length>0&&process.env.NEXT_PUBLIC_STATIC_EXPORT!=='1')return;
     const controller=new AbortController();
     fetch('/api/team',{signal:controller.signal}).then(async r=>{
       if(!r.ok)return;
