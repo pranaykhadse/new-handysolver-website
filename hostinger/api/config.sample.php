@@ -12,11 +12,13 @@ return [
   'smtp_pass'    => '',
   // Cloudflare Turnstile Secret key (Cloudflare > Turnstile > the widget). Leave empty to skip the check.
   'turnstile_secret' => '',
-  // Supabase (for the job-application copy). Service key = Supabase > Project settings > API > service_role.
-  'supabase_url' => 'https://szgcvfmvxdazxtlepxqg.supabase.co',
-  'supabase_service_key' => '',
-  // Optional second copy to HandyHyr. Leave empty to skip.
+  // Job applications are stored in HandyHyr only, so the URL and secret below are required for the careers form.
+  // New applications are emailed to this inbox (sent with the Gmail settings above).
+  'applications_to' => 'hr@handysolver.com',
   'handyhyr_ingest_url' => '',
   'handyhyr_ingest_secret' => '',
   'handyhyr_tenant_subdomain' => '',
+  // Optional: applicants whose first name starts with "Test" go ONLY to this HandyHyr workspace (e.g. 'demo')
+  // and are not saved in this site's database. Leave empty to treat them like everyone else.
+  'handyhyr_demo_tenant_subdomain' => '',
 ];
