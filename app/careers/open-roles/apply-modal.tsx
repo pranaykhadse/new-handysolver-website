@@ -4,14 +4,10 @@ import { useState, useRef, useEffect, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X, Upload, User, UserRound, Mail, Phone, MapPin, Briefcase, IndianRupee, Megaphone, FileText, Link2, Calendar, Type, Hash, AlignLeft } from 'lucide-react';
 import { jobIconFor } from '@/lib/job-icons';
-import { getSupabase } from '@/lib/supabase';
 import { BUILTIN_API_KEYS, DEFAULT_FORM_CONFIG, fieldMaxLength, validateField, type FormConfig, type FormField } from '@/lib/application-form';
+import { extractCvDetails } from '@/lib/cv-autofill';
 
-// Job applications are saved by the myhandydash backend (its own database),
-// not Supabase — same endpoint + field contract as the live applicant form.
-const APPLICANT_SUBMIT_URL =
-  process.env.NEXT_PUBLIC_APPLICANT_SUBMIT_URL ??
-  'https://handysolver.myhandydash.com/api/web/v1/handy-recruiters/applicant-form-submit';
+// Job applications are saved in HandyHyr only. /api/applications passes the form and the CV file on to it.
 const MAX_CV_BYTES = 10 * 1024 * 1024;
 
 // The form layout comes from the admin. Fetched once per page load and shared,
@@ -43,15 +39,6 @@ const TYPE_ICONS: Record<string, IconType> = {
 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-// The recruiting API reports per-field errors under `details`, keyed by its own
-// column names. Map them back to the form fields so the real reason is shown.
-const SERVER_FIELD_IDS: Record<string, string> = {
-  name: 'firstName', first_name: 'firstName', last_name: 'lastName',
-  mobile: 'phone', phone: 'phone', email: 'email', location: 'location',
-  gender: 'gender', dob: 'dob', exp: 'experience', experience: 'experience',
-  salary: 'expectedSalary', expected_ctc: 'expectedSalary', current_ctc: 'currentSalary', hear: 'hearAbout',
-};
-
 export function ApplyModal({ jobTitle, onClose }: { jobTitle: string; onClose: () => void }) {
   const [config, setConfig] = useState<FormConfig | null>(cachedConfig);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -61,6 +48,9 @@ export function ApplyModal({ jobTitle, onClose }: { jobTitle: string; onClose: (
   // Keyed by DOM id (e.g. am-lastName, am-dob-day) so every field can show its own error.
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [dobParts, setDobParts] = useState({ y: '', m: '', d: '' });
+  // Filling the form from the CV: 'reading' while the PDF is being read, 'done' once something was filled, 'none' when nothing could be read.
+  const [autofill, setAutofill] = useState<{ state: 'idle' | 'reading' | 'done' | 'none'; labels: string[] }>({ state: 'idle', labels: [] });
+  const autofillRun = useRef(0);
   const overlayRef = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
 
@@ -107,6 +97,9 @@ export function ApplyModal({ jobTitle, onClose }: { jobTitle: string; onClose: (
   const sections = (config?.sections ?? [])
     .map(section => ({ ...section, fields: visible.filter(field => field.section === section.id) }))
     .filter(section => section.fields.length > 0);
+  // The latest form state, for the CV reader below (it finishes after the render that started it).
+  const latest = useRef({ values, visible, dobParts });
+  latest.current = { values, visible, dobParts };
   const requiredFields = visible.filter(field => field.required);
   const isFilled = (field: FormField) => field.type === 'file' ? Boolean(cvFile) : (values[field.id] ?? '').trim() !== '';
   const filled = requiredFields.filter(isFilled).length;
@@ -129,6 +122,44 @@ export function ApplyModal({ jobTitle, onClose }: { jobTitle: string; onClose: (
     const parts = { ...next, d: next.d && Number(next.d) > daysInMonth ? '' : next.d };
     setDobParts(parts);
     setVal(id, parts.y && parts.m && parts.d ? `${parts.y}-${parts.m}-${parts.d}` : '');
+  };
+
+  // Once a PDF CV is chosen, read it in the browser and fill the empty fields we can recognise.
+  // Anything the applicant has already typed is left alone, and every filled value can still be edited.
+  const autofillFromCv = async (file: File) => {
+    const run = ++autofillRun.current;
+    if (!/\.pdf$/i.test(file.name)) { setAutofill({ state: 'idle', labels: [] }); return; }
+    setAutofill({ state: 'reading', labels: [] });
+    const details = await extractCvDetails(file);
+    if (run !== autofillRun.current) return; // a newer file was chosen meanwhile
+    if (!details) { setAutofill({ state: 'none', labels: [] }); return; }
+    const { values: current, visible: fields, dobParts: dob } = latest.current;
+    const patch: Record<string, string> = {};
+    const labels: string[] = [];
+    const put = (id: string, value?: string) => {
+      const field = fields.find(item => item.id === id);
+      if (!value || !field || (current[id] ?? '').trim() !== '') return;
+      patch[id] = value.slice(0, fieldMaxLength(field));
+      labels.push(field.label);
+    };
+    put('firstName', details.firstName);
+    put('lastName', details.lastName);
+    put('email', details.email);
+    put('phone', details.phone);
+    put('location', details.location);
+    if (details.dob && !dob.y && !dob.m && !dob.d) {
+      const before = labels.length;
+      put('dob', `${details.dob.y}-${details.dob.m}-${details.dob.d}`);
+      if (labels.length > before) setDobParts(details.dob);
+    }
+    if (labels.length === 0) { setAutofill({ state: 'none', labels: [] }); return; }
+    setValues(v => {
+      const next = { ...v };
+      for (const [id, value] of Object.entries(patch)) if ((next[id] ?? '').trim() === '') next[id] = value;
+      return next;
+    });
+    clearError(...Object.keys(patch).map(id => (id === 'dob' ? 'am-dob-day' : `am-${id}`)));
+    setAutofill({ state: 'done', labels });
   };
 
   const thisYear = new Date().getFullYear();
@@ -156,22 +187,6 @@ export function ApplyModal({ jobTitle, onClose }: { jobTitle: string; onClose: (
     return problems;
   };
 
-  // Turns the API's `details` errors into a message + the field to focus.
-  const serverProblem = (data: { details?: unknown } | null): { field: string; message: string } | null => {
-    const details = data?.details;
-    if (!details || typeof details !== 'object') return null;
-    for (const [key, value] of Object.entries(details as Record<string, unknown>)) {
-      const text = Array.isArray(value)
-        ? value.find((item): item is string => typeof item === 'string')
-        : typeof value === 'string' ? value : '';
-      if (!text) continue;
-      const field = visible.find(item => item.id === SERVER_FIELD_IDS[key]);
-      if (!field) return { field: '', message: text };
-      return { field: field.type === 'dob' ? 'am-dob-day' : `am-${field.id}`, message: `${field.label}: ${text}` };
-    }
-    return null;
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setServerMsg('');
@@ -185,70 +200,25 @@ export function ApplyModal({ jobTitle, onClose }: { jobTitle: string; onClose: (
     }
     // collectProblems covers this; kept as a type guard for the upload below.
     if (!cvFile) return;
-    const ext = cvFile.name.split('.').pop()?.toLowerCase() ?? '';
     setStatus('submitting');
-    // Fields the admin hid are sent empty (numbers as 0, which the recruiting
-    // system expects), so its fixed contract still holds.
-    const NUMERIC_KEYS = new Set(['exp', 'salary', 'current_ctc']);
-    const core: Record<string, string> = {};
-    for (const [id, apiKey] of Object.entries(BUILTIN_API_KEYS)) {
-      const field = visible.find(item => item.id === id);
-      const value = field ? val(id).trim() : '';
-      core[apiKey] = value === '' && NUMERIC_KEYS.has(apiKey) ? '0' : value;
-    }
+    // Fields the admin hid are sent empty.
+    const fd = new FormData();
+    fd.append('type', jobTitle);
+    for (const [id, apiKey] of Object.entries(BUILTIN_API_KEYS)) fd.append(apiKey, visible.some(item => item.id === id) ? val(id).trim() : '');
     const extra = visible
       .filter(field => !field.builtin)
       .map(field => ({ label: field.label, value: val(field.id).trim() }))
       .filter(item => item.value !== '');
-
-    // Multipart POST to myhandydash — field names must match
-    // HandyRecruiterController::actionApplicantFormSubmit ($_POST/$_FILES).
-    // No custom headers: multipart/form-data is CORS-safelisted, so no preflight.
+    fd.append('extra', JSON.stringify(extra));
+    fd.append('attachment', cvFile, cvFile.name);
     try {
-      const fd = new FormData();
-      fd.append('type', jobTitle);
-      for (const [key, value] of Object.entries(core)) fd.append(key, value);
-      fd.append('attachment', cvFile, cvFile.name);
-      const res = await fetch(APPLICANT_SUBMIT_URL, { method: 'POST', body: fd });
+      const res = await fetch('/api/applications', { method: 'POST', body: fd });
       const data = await res.json().catch(() => null);
-      // NOTE: the API answers HTTP 200 even on validation failure —
-      // success is data.status === 1, not res.ok.
-      if (res.ok && data && Number(data.status) === 1) {
-        setServerMsg(typeof data.message === 'string' ? data.message : '');
-        // Silent mirror to Supabase (own database): back up the CV file to
-        // private storage, then save the row with its path. Best-effort by
-        // design — any failure here must never reach the applicant.
-        try {
-          let cvPath = '';
-          try {
-            const cvName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-            const { error: upError } = await getSupabase().storage
-              .from('application-cvs')
-              .upload(cvName, cvFile, { contentType: cvFile.type || undefined, upsert: false });
-            if (!upError) cvPath = cvName;
-          } catch {
-            // Storage unavailable (bucket/policy missing) — row still saves.
-          }
-          const mirror: Record<string, string> = {};
-          for (const [id, apiKey] of Object.entries(BUILTIN_API_KEYS)) mirror[apiKey] = visible.some(item => item.id === id) ? val(id).trim() : '';
-          await fetch('/api/applications', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ type: jobTitle, ...mirror, cv_filename: cvFile.name, cv_path: cvPath, extra }),
-          }).catch(() => null);
-        } catch {
-          // Silent by design — myhandydash already saved the application.
-        }
+      if (res.ok && data?.ok) {
+        setServerMsg(data.duplicate ? `You have already applied for ${jobTitle}. We have your earlier application.` : '');
         setStatus('done');
       } else {
-        const detail = serverProblem(data);
-        setServerMsg(
-          detail?.message
-          || (data && typeof data.message === 'string' && data.message
-            ? data.message
-            : 'Something went wrong. Please try again.')
-        );
-        if (detail?.field) setFieldErrors({ [detail.field]: detail.message });
+        setServerMsg(typeof data?.error === 'string' && data.error ? data.error : 'Something went wrong. Please try again.');
         setStatus('error');
       }
     } catch {
@@ -287,14 +257,25 @@ export function ApplyModal({ jobTitle, onClose }: { jobTitle: string; onClose: (
         break;
       case 'file':
         control = (
-          <label className="am-file-label" htmlFor={id} data-filled={cvFile ? 'true' : 'false'}>
-            {cvFile ? <FileText size={18}/> : <Upload size={18}/>}
-            <span className="am-file-text">
-              <strong>{cvFile ? cvFile.name : 'Choose your CV'}</strong>
-              <small>{cvFile ? 'Click to choose a different file' : (field.placeholder || 'PDF, DOC or DOCX')}</small>
-            </span>
-            <input id={id} required type="file" accept=".pdf,.doc,.docx" onChange={e => { setCvFile(e.target.files?.[0] ?? null); clearError('am-cv'); setServerMsg(''); if (status === 'error') setStatus('idle'); }}/>
-          </label>
+          <>
+            <label className="am-file-label" htmlFor={id} data-filled={cvFile ? 'true' : 'false'}>
+              {cvFile ? <FileText size={18}/> : <Upload size={18}/>}
+              <span className="am-file-text">
+                <strong>{cvFile ? cvFile.name : 'Choose your CV'}</strong>
+                <small>{cvFile ? 'Click to choose a different file' : (field.placeholder || 'PDF, DOC or DOCX')}</small>
+              </span>
+              <input id={id} required type="file" accept=".pdf,.doc,.docx" onChange={e => {
+                const file = e.target.files?.[0] ?? null;
+                setCvFile(file); clearError('am-cv'); setServerMsg(''); if (status === 'error') setStatus('idle');
+                if (file) void autofillFromCv(file); else { autofillRun.current++; setAutofill({ state: 'idle', labels: [] }); }
+              }}/>
+            </label>
+            <small className="am-help am-autofill" role="status" aria-live="polite" data-state={autofill.state}>
+              {autofill.state === 'reading' && 'Reading your CV to fill in the form…'}
+              {autofill.state === 'done' && `We filled in ${autofill.labels.length > 1 ? `${autofill.labels.slice(0, -1).join(', ')} and ${autofill.labels[autofill.labels.length - 1]}` : autofill.labels[0]} from your CV. Please check ${autofill.labels.length > 1 ? 'them' : 'it'} before you send.`}
+              {autofill.state === 'none' && 'We could not read details from this CV, so please fill in the form yourself.'}
+            </small>
+          </>
         );
         break;
       case 'select':
